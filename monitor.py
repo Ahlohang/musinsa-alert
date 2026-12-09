@@ -9,8 +9,8 @@ SEEN_FILE = "seen.json"
 MIN_DISCOUNT = 98  # 98% 이상 (98~99%)
 
 CATEGORIES = {
-    "아울렛": "105",
-    "부티크": "107",
+    "부티크": ("105", "boutique"),
+    "아울렛": ("107", "outlet"),
 }
 
 HEADERS = {
@@ -32,7 +32,6 @@ def load_seen():
 
 
 def save_seen(seen_set):
-    # 파일이 너무 커지지 않도록 최근 2,000개만 유지
     recent = list(seen_set)[-2000:]
     with open(SEEN_FILE, "w", encoding="utf-8") as f:
         json.dump(recent, f, ensure_ascii=False, indent=2)
@@ -49,27 +48,29 @@ def send_telegram(text):
     resp.raise_for_status()
 
 
-def fetch_high_discount_goods(category_code):
+def fetch_high_discount_goods(category_code, store_code):
     url = "https://api.musinsa.com/api2/dp/v1/plp/goods"
-    params = {
-        "gf": "A",
-        "sortCode": "DISCOUNT_RATE",
-        "category": category_code,
-        "size": 60,
-        "caller": "CATEGORY",
-        "page": 1,
-    }
-    resp = requests.get(url, params=params, headers=HEADERS, timeout=15)
-    resp.raise_for_status()
-    data = resp.json()
-    items = data.get("data", {}).get("list", [])
-    print(f"[DEBUG {category_code}] 전체 응답 개수: {len(items)}")
-    if items:
-        print(f"[DEBUG {category_code}] 첫 상품: {json.dumps(items[0], ensure_ascii=False)[:300]}")
-    else:
-        print(f"[DEBUG {category_code}] 원본 응답: {json.dumps(data, ensure_ascii=False)[:300]}")
-    results = []
+    candidates = [
+        {"gf": "A", "sortCode": "DISCOUNT_RATE", "category": category_code, "storeCode": "musinsa", "size": 60, "caller": "CATEGORY", "page": 1},
+        {"gf": "A", "sortCode": "DISCOUNT_RATE", "category": f"{category_code}000", "storeCode": "musinsa", "size": 60, "caller": "CATEGORY", "page": 1},
+        {"gf": "A", "sortCode": "DISCOUNT_RATE", "category": category_code, "storeCode": store_code, "size": 60, "caller": "CATEGORY", "page": 1},
+        {"gf": "A", "sortCode": "DISCOUNT_RATE", "category": "000", "storeCode": store_code, "size": 60, "caller": "CATEGORY", "page": 1},
+        {"gf": "A", "sortCode": "DISCOUNT_RATE", "category": category_code, "size": 60, "page": 1},
+    ]
 
+    items = []
+    for idx, params in enumerate(candidates, 1):
+        resp = requests.get(url, params=params, headers=HEADERS, timeout=15)
+        resp.raise_for_status()
+        data = resp.json()
+        items = data.get("data", {}).get("list", [])
+        if items:
+            print(f"[DEBUG {category_code}] 방식 {idx} 성공! ({len(items)}개, 1번 상품 할인율: {items[0].get('saleRate')}%)")
+            break
+    else:
+        print(f"[DEBUG {category_code}] 모든 방식 0개 반환")
+
+    results = []
     for item in items:
         sale_rate = int(item.get("saleRate") or 0)
         is_sold_out = bool(item.get("isSoldOut", False))
@@ -96,9 +97,9 @@ def main():
     seen = load_seen()
     new_alerts = []
 
-    for cat_name, cat_code in CATEGORIES.items():
+    for cat_name, (cat_code, store_code) in CATEGORIES.items():
         try:
-            goods_list = fetch_high_discount_goods(cat_code)
+            goods_list = fetch_high_discount_goods(cat_code, store_code)
             print(f"[{cat_name}] {MIN_DISCOUNT}% 이상 상품 {len(goods_list)}개 조회됨")
             for g in goods_list:
                 if g["id"] not in seen:
@@ -108,7 +109,6 @@ def main():
             print(f"[{cat_name}] 조회 오류: {e}")
 
     if new_alerts:
-        # 한 번에 최대 10개씩 묶어서 전송
         for i in range(0, len(new_alerts), 10):
             chunk = new_alerts[i : i + 10]
             lines = ["🔥 무신사 98~99% 신규 초특가 알림!\n"]
@@ -131,4 +131,3 @@ if __name__ == "__main__":
         main()
         if i < 4:
             time.sleep(120)  # 120초(2분) 대기
-
