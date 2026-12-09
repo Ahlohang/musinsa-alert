@@ -38,7 +38,7 @@ def save_seen(seen_set):
 
 
 def send_telegram(text):
-url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
     for chat_id in TELEGRAM_CHAT_ID.split(","):
         chat_id = chat_id.strip()
         if not chat_id:
@@ -48,8 +48,11 @@ url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
             "text": text,
             "disable_web_page_preview": False,
         }
-        resp = requests.post(url, json=payload, timeout=15)
-        resp.raise_for_status()
+        try:
+            resp = requests.post(url, json=payload, timeout=15)
+            resp.raise_for_status()
+        except Exception as e:
+            print(f"[텔레그램 전송 오류 ({chat_id})]: {e}")
 
 
 def fetch_high_discount_goods(category_code):
