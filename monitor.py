@@ -1,6 +1,7 @@
 import json
 import os
 import requests
+import time
 
 TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
 TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
@@ -120,4 +121,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    for i in range(5):  # 2분 간격으로 5번 반복
+        print(f"=== {i + 1}/5회차 확인 ===")
+        main()
+        if i < 4:
+            time.sleep(120)  # 120초(2분) 대기
+
