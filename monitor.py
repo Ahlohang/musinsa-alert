@@ -63,6 +63,11 @@ def fetch_high_discount_goods(category_code):
     resp.raise_for_status()
     data = resp.json()
     items = data.get("data", {}).get("list", [])
+    print(f"[DEBUG {category_code}] 전체 응답 개수: {len(items)}")
+    if items:
+        print(f"[DEBUG {category_code}] 첫 상품: {json.dumps(items[0], ensure_ascii=False)[:300]}")
+    else:
+        print(f"[DEBUG {category_code}] 원본 응답: {json.dumps(data, ensure_ascii=False)[:300]}")
     results = []
 
     for item in items:
